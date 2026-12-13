@@ -88,6 +88,14 @@ uv run -m app.agents.tools.email_tool
 
 This fetches Gmail messages from the last three days, chunks and embeds them, then upserts the resulting records into `rag_chunks` in Supabase.
 
+## Tests
+
+The tests fake Ollama, Supabase and Gmail, so they run offline without a `.env` file:
+
+```bash
+uv run pytest
+```
+
 ## Configuration
 
 Model and service settings are defined in `app/config/settings.py` and can be supplied through `.env`:
