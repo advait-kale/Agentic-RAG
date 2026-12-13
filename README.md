@@ -146,9 +146,3 @@ sql/
 GmailAPI.py                   Gmail OAuth, mail cleanup, link extraction
 run.py                        Entry point: chat, or --server
 ```
-
-## Limitations
-
-- Triage and spam scores are simple rules, not a trained classifier.
-- The HTTP API uses plain RAG, not the agent.
-- Gmail fetch is read-only; the agent can't reply, label or delete.
