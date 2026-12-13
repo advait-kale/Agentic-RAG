@@ -2,11 +2,15 @@
 the suite runs offline with no .env file."""
 import os
 
+from pathlib import Path
+
 # Settings() is built at import time and needs these, so set them before any
-# app module is imported.
-os.environ.setdefault("ANON_PUBLIC_KEY", "test-anon-key")
-os.environ.setdefault("SERVICE_ROLE", "test-service-role")
-os.environ.setdefault("EMAIL_ADDRESS", "test@example.com")
+# app module is imported. Env vars beat .env, so only fake them when there is
+# no .env; otherwise the live tests would get the fake keys.
+if not (Path(__file__).parent.parent / ".env").exists():
+    os.environ.setdefault("ANON_PUBLIC_KEY", "test-anon-key")
+    os.environ.setdefault("SERVICE_ROLE", "test-service-role")
+    os.environ.setdefault("EMAIL_ADDRESS", "test@example.com")
 
 from types import SimpleNamespace
 

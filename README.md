@@ -69,10 +69,18 @@ Keep Ollama running while using the application.
 
 ## Run
 
-Start the API from the repository root:
+Start the terminal chat from the repository root:
 
 ```bash
 uv run python run.py
+```
+
+Type a question about your mail and the answer streams back. Commands: `/seed` fetches recent Gmail and indexes it, `/help` lists commands, `/exit` (or Ctrl+C) quits.
+
+To run the HTTP API instead:
+
+```bash
+uv run python run.py --server
 ```
 
 The server listens at `http://127.0.0.1:8000`. Interactive API documentation is available at `http://127.0.0.1:8000/docs`.

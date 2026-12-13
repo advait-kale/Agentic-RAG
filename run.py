@@ -1,5 +1,17 @@
-import uvicorn
-from app.main import app
+"""Entry point (also the PyInstaller target in run.spec).
+
+    python run.py            terminal chat
+    python run.py --server   FastAPI server on 127.0.0.1:8000
+"""
+import sys
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    if "--server" in sys.argv[1:]:
+        import uvicorn
+        from app.main import app
+
+        uvicorn.run(app, host="127.0.0.1", port=8000)
+    else:
+        from app.cli import main
+
+        main()
