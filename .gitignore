@@ -10,3 +10,10 @@ TOOLS_ARCHITECTURE.md
 client_secret*.json
 gmail-token.json
 gmail_token.json
+# PyInstaller output
+build/
+dist/
+.env.example
+# Gmail OAuth files (alternate names)
+credentials.json
+token.json

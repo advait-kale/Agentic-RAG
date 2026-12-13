@@ -11,8 +11,8 @@ class Settings(BaseSettings):
     llm_provider: str = "ollama"
 
     #SupaBase Configs
-    project_url: str = "https://xpieiqppxhmwtxdgmhua.supabase.co"
-    
+    project_url: str              # from .env PROJECT_URL, e.g. https://<ref>.supabase.co
+
     anon_public_key: str          # from .env ANON_PUBLIC_KEY
     service_role: str             # from .env SERVICE_ROLE  (secret)
 
@@ -24,7 +24,9 @@ class Settings(BaseSettings):
     gmail_token: str = "gmail_token.json"             # cached access/refresh token (simplegmail default = underscore)
 
     # Email fetch / importance knobs
-    email_fetch_limit: int = 50
+    email_fetch_days: int = 3       # EMAIL_FETCH_DAYS: how far back /seed looks
+    email_fetch_limit: int = 50     # EMAIL_FETCH_LIMIT: max mails per seed
+    email_links_per_mail: int = 10  # EMAIL_LINKS_PER_MAIL: links kept from each mail
     priority_senders: list[str] = []
     importance_keywords: list[str] = ["invoice", "deadline", "action required", "urgent"]
 

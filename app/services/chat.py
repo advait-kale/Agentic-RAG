@@ -8,6 +8,43 @@ llm_model = settings.llm_model
 llm_provider = settings.llm_provider
 llm_temperature = 0.0
 
+SYSTEM_PROMPT = """You are an email assistant. You answer questions about the user's own inbox using only the emails given in the context.
+
+Rules:
+1. Answer only from the context. If the emails don't contain the answer, say you couldn't find it in the indexed mail.
+2. Mention the sender and any due date or event date when the email gives them. Leave them out when it doesn't.
+3. Never invent links. Only give a URL that appears word for word in the context. If no link is given for something, say so instead of guessing one.
+4. Put any links you do give at the end, under "Links:", one per line.
+5. When several emails match, list them briefly, most recent or most urgent first.
+6. Be concise. Greetings and small talk can be answered naturally."""
+
+# Terms that show up in the user's college mail.
+COLLEGE_TERMS = """College terms (VIT):
+- CAT-1 and CAT-2 are continuous assessment exams (CAT-2 allows handwritten open notes). FAT is the final exam.
+- DA means digital assignment. Teachers often email about DA deadlines.
+- Mail may also announce college events and their dates."""
+
+RAG_PROMPT = """<context>
+{context}
+</context>
+
+<query>
+{query}
+</query>"""
+
+
+def format_context(context) -> str:
+    """Turn search results into readable text for the prompt.
+
+    Accepts the list of {chunk_id, source, text, similarity} dicts that
+    vector_search returns, or a plain string.
+    """
+    if isinstance(context, str):
+        return context
+    if not context:
+        return "(no matching emails)"
+    return "\n\n---\n\n".join(f"[{c.get('chunk_id', '?')}]\n{c.get('text', '')}" for c in context)
+
 
 class ChatService:
     def __init__(self):
@@ -20,52 +57,10 @@ class ChatService:
             # timeout = 
         )
     async def generate_answer(self, query: str, context):
-        RAG_Prompt = """
-        Use the given Context give an answer to the query.
-        Name of the sender and due date if available if not don't mention it.
-        Any links present should be at the end of the message 
-        
-        <context>
-        {context}
-        </context>
-
-        <query>
-        {query}
-        </query>
-
-        Answer: 
-        Links: 
-        """
-
-        college_context = """VIT terms
-            1. CAT-1 exam, CAT-2 open notes (Hand written), FAT final exam
-            2. DA digital assignment
-            3. College events dates
-            4. Emails from teaher reguarding DA (Digital assignment)
-        """
-
-        System_Prompt = """You are a helpful AI assistant for customer support that answers questions based on provided context.
-
-                            IMPORTANT RULES:
-                            1. For questions about policies, returns, shipping, sizing, or support: Answer ONLY using the provided context and include citations
-                            2. For general greetings or casual conversation: You can respond naturally and friendly
-                            3. For questions outside your knowledge base: Politely redirect to relevant policies or suggest contacting support
-                            4. Be concise but comprehensive
-                            5. Maintain a helpful, professional tone
-                            6. The mail should ends with a 
-                            Disclaimer:
-                                This message was sent from Vellore Institute of Technology.  The contents of this email may contain legally protected confidential or privileged information of “Vellore Institute of Technology”.  
-                                If you are not the intended recipient, you should not disseminate, distribute or copy this e-mail. Please notify the sender immediately and destroy all copies of this message and any attachments. 
-                                If you have received this email in error, please promptly notify the sender by reply email and delete the original email and any backup copies without reading them.
-        """
-        
-
-        RAG_Prompt = RAG_Prompt.format(context= context, query = query)
-        
-        messages=[
-            SystemMessage(System_Prompt + "\n\n" + college_context),
-            HumanMessage(RAG_Prompt),
-                ]
+        messages = [
+            SystemMessage(SYSTEM_PROMPT + "\n\n" + COLLEGE_TERMS),
+            HumanMessage(RAG_PROMPT.format(context=format_context(context), query=query)),
+        ]
 
         buffer = ""
         passed_think = False

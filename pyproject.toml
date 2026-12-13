@@ -1,7 +1,7 @@
 [project]
 name = "agentic-rag"
 version = "0.1.0"
-description = "Add your description here"
+description = "Local agentic RAG assistant for your Gmail inbox: seeds mail into Supabase pgvector and answers questions with Ollama (qwen3)."
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [

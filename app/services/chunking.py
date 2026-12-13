@@ -1,7 +1,7 @@
 from collections import defaultdict
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-import uuid
+
 
 class Chunking:
     def __init__(self, chunk_size: int = 1000, chunk_overlap: int = 200):
@@ -18,6 +18,9 @@ class Chunking:
         )
         splits = splitter.split_documents(docs)
 
+        # The id is built from the source (e.g. "email:<gmail id>") and the
+        # chunk's position, so seeding the same mail again overwrites its rows
+        # instead of adding copies.
         counters = defaultdict(int)
         chunks = []
         for s in splits:
@@ -25,7 +28,7 @@ class Chunking:
             i = counters[src]
             counters[src] += 1
             chunks.append({
-                "chunk_id": f"{uuid.uuid4().hex[:8]}_{i}",
+                "chunk_id": f"{src}_{i}",
                 "source": src,
                 "text": s.page_content,
             })

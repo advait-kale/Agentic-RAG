@@ -72,3 +72,32 @@ def test_errors_are_reported_not_raised(monkeypatch):
     out = Out()
     assert cli.handle("anything", out) is True
     assert "Could not answer: Ollama not running" in out.text
+
+
+def test_expired_gmail_token_gets_a_hint(monkeypatch):
+    async def expired():
+        raise RuntimeError("invalid_grant: Bad Request")
+
+    monkeypatch.setattr(cli, "seed", expired)
+    out = Out()
+    cli.handle("/seed", out)
+    assert "Delete gmail_token.json" in out.text
+
+
+def test_banner_shown_on_start():
+    out = Out()
+    cli.main(read=lambda prompt: "exit", out=out)
+    assert "Agentic RAG Inbox Pilot" in out.text
+    assert "\u2593" in out.text  # the block-character design
+
+
+def test_banner_falls_back_to_ascii_when_console_cant_encode():
+    out = Out()
+
+    def cp1252_out(*args, **kw):
+        " ".join(str(a) for a in args).encode("cp1252")  # raises on block chars
+        out(*args, **kw)
+
+    cli.main(read=lambda prompt: "exit", out=cp1252_out)
+    assert "Agentic RAG Inbox Pilot" in out.text
+    assert out.text.isascii()

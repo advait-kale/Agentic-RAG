@@ -31,3 +31,13 @@ def test_chunk_index_counts_per_source():
 
 def test_empty_input_gives_no_chunks():
     assert Chunking().chunk_text([]) == []
+
+
+def test_chunk_ids_are_stable_across_runs():
+    # Reseeding the same mail must produce the same ids so upsert overwrites.
+    doc = [{"source": "email:abc123", "text": "sentence. " * 300}]
+    first = [c["chunk_id"] for c in Chunking(chunk_size=200).chunk_text(doc)]
+    second = [c["chunk_id"] for c in Chunking(chunk_size=200).chunk_text(doc)]
+    assert first == second
+    assert first[0] == "email:abc123_0"
+    assert len(set(first)) == len(first)

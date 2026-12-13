@@ -1,43 +1,27 @@
-# Agentic RAG Email Assistant
+# Agentic RAG Inbox Pilot
 
-A local email question-answering backend. It fetches recent Gmail messages, cleans and chunks their text, creates embeddings with Ollama, and stores them in Supabase with pgvector. The `/query` endpoint retrieves relevant email chunks and asks a local language model to answer from that context.
+A local email agent you chat with in the terminal. It reads your recent Gmail, stores it in Supabase (pgvector), and answers questions about it with a local Ollama model. An agent picks the right tool for each question: search, importance triage, spam/scam checks or deadlines. If the agent fails, it falls back to plain RAG.
 
-## Features
-
-- Gmail access through Google OAuth using `simplegmail`.
-- HTML cleanup and chunking of email content before indexing.
-- Ollama embeddings (`qwen3-embedding:0.6b`) and chat (`qwen3:8b`) by default.
-- Supabase Postgres with pgvector for vector storage and similarity search.
-- FastAPI endpoint for questions over indexed emails.
-
-The current implementation is a RAG application. It does not yet include an agent loop, email triage actions, or tools for sending or modifying email.
-
-## How it works
+Everything runs on your machine except Supabase. The agent only reads mail; it never sends, moves or deletes anything.
 
 ```text
-Gmail → clean and chunk messages → Ollama embeddings → Supabase/pgvector
-Question → embed query → similarity search → Ollama answer
+/seed:    Gmail -> clean text + links -> chunks -> Ollama embeddings -> Supabase
+question: agent (qwen3:8b + tools) -> search / triage / spam / deadlines -> answer
+          (on agent error: embed -> vector search -> Ollama answer)
 ```
-
-Email ingestion is implemented in `app/agents/tools/email_tool.py`. The Gmail client currently fetches messages from the last three days. Retrieval and answer generation are in `app/services/RAG.py` and `app/services/chat.py`.
 
 ## Requirements
 
-- Windows, macOS, or Linux
-- Python 3.14 or newer
-- [uv](https://docs.astral.sh/uv/)
-- [Ollama](https://ollama.com/) with the models listed below
-- A Supabase project with pgvector enabled
-- A Google OAuth Desktop application credentials file for Gmail
+- Python 3.14+ and [uv](https://docs.astral.sh/uv/)
+- [Ollama](https://ollama.com/) running, with:
 
-Pull the default models with Ollama:
+  ```bash
+  ollama pull qwen3:8b
+  ollama pull qwen3-embedding:0.6b
+  ```
 
-```bash
-ollama pull qwen3:8b
-ollama pull qwen3-embedding:0.6b
-```
-
-Keep Ollama running while using the application.
+- A Supabase project
+- A Google Cloud OAuth client of type **Desktop app**, with the Gmail API enabled
 
 ## Setup
 
@@ -47,93 +31,124 @@ Keep Ollama running while using the application.
    uv sync
    ```
 
-2. Create a `.env` file in the repository root with the required Supabase keys and email address:
+2. Copy `.env.example` to `.env` and fill in at least:
 
    ```dotenv
+   PROJECT_URL=https://your-project-ref.supabase.co
    ANON_PUBLIC_KEY=your_supabase_anon_key
    SERVICE_ROLE=your_supabase_service_role_key
-   EMAIL_ADDRESS=your_email_address
+   EMAIL_ADDRESS=you@gmail.com
    ```
 
-   `PROJECT_URL` can be set if you use a different Supabase project. The application currently has a default project URL in `app/config/settings.py`. Keep `.env` and all credentials out of version control.
+3. In the Supabase SQL editor, run [`sql/init_supabase.sql`](sql/init_supabase.sql) once. It creates the `rag_chunks` table (1024-dim vectors), the `match_chunks` search function and an index.
 
-3. Create the vector table and search function by running [`sql/init_supabase.sql`](sql/init_supabase.sql) in the Supabase SQL editor. The schema uses 1024-dimensional vectors, matching the default embedding model.
+4. Download your OAuth client JSON from Google Cloud and save it in the repo root as `client_secret.json`. If the consent screen is in testing mode, add your Google account as a test user.
 
-4. Set up Gmail OAuth:
+5. Start the chat and run `/seed`. The first time, a browser opens to sign in to Gmail, and the token is saved as `gmail_token.json`.
 
-   - Create/download a Google OAuth Desktop client credentials JSON file.
-   - Put it in the repository root as `client_secret.json`.
-   - The first Gmail access opens the OAuth consent flow and creates `gmail_token.json` in the root.
+`.env`, `client_secret.json` and the token files are gitignored. Never commit them.
 
-   Both files contain credentials and are ignored by Git. Add your Google account as a test user if the OAuth consent screen is in testing mode.
-
-## Run
-
-Start the terminal chat from the repository root:
+## Use
 
 ```bash
 uv run python run.py
 ```
 
-Type a question about your mail and the answer streams back. Commands: `/seed` fetches recent Gmail and indexes it, `/help` lists commands, `/exit` (or Ctrl+C) quits.
+| Command | What it does |
+|---|---|
+| any question | Answered by the agent; `(used: ...)` shows which tools it called |
+| `/seed` | Fetch recent Gmail and index it |
+| `/health` | Check Ollama (and both models) and Supabase |
+| `/rag <question>` | Ask with plain RAG only, no agent |
+| `/tools` | List the agent's tools |
+| `/help` | Show commands |
+| `/exit` | Quit (also `exit`, `quit`, Ctrl+C) |
 
-To run the HTTP API instead:
+Example questions: "What deadlines do I have?", "Which emails are important?", "Is the placement mail a scam?", "What's the registration link for the hackathon?"
+
+### Agent tools
+
+| Tool | What it does |
+|---|---|
+| `search_mail` | Finds the most relevant email chunks |
+| `triage_mail` | Ranks mail by priority senders, keywords, mail sent directly to you and deadlines |
+| `detect_spam` | Flags scam wording, raw-IP / shortened / non-https links, and senders who claim to be an organisation (or VIT) from the wrong address |
+| `find_deadlines` | Pulls out sentences that mention a due date, exam or event date |
+
+The agent only gives links that really appear in your mail; any other URL in its answer is replaced with "(link not found in the mail)".
+
+### HTTP API
 
 ```bash
 uv run python run.py --server
 ```
 
-The server listens at `http://127.0.0.1:8000`. Interactive API documentation is available at `http://127.0.0.1:8000/docs`.
-
-
-## Index recent email
-
-Run the seeding script from the repository root:
-
-```bash
-uv run -m app.agents.tools.email_tool
-```
-
-This fetches Gmail messages from the last three days, chunks and embeds them, then upserts the resulting records into `rag_chunks` in Supabase.
-
-## Tests
-
-The tests fake Ollama, Supabase and Gmail, so they run offline without a `.env` file:
-
-```bash
-uv run pytest
-```
+Serves `POST /query?query=...` (plain RAG) at `http://127.0.0.1:8000`, with docs at `/docs`.
 
 ## Configuration
 
-Model and service settings are defined in `app/config/settings.py` and can be supplied through `.env`:
+All settings come from `.env` (see `.env.example`).
 
-| Setting | Default / source | Purpose |
+| Setting | Default | Purpose |
 |---|---|---|
-| `LLM_MODEL` | `qwen3:8b` | Ollama chat model |
-| `LLM_PROVIDER` | `ollama` | LangChain chat provider |
-| `EMBEDDING_MODEL` | `qwen3-embedding:0.6b` | Ollama embedding model |
-| `PROJECT_URL` | Set in `settings.py` | Supabase project URL |
-| `ANON_PUBLIC_KEY` | Required in `.env` | Supabase public key |
-| `SERVICE_ROLE` | Required in `.env` | Supabase service role key |
-| `EMAIL_ADDRESS` | Required in `.env` | Email address setting |
+| `PROJECT_URL` | required | Supabase project URL |
+| `ANON_PUBLIC_KEY`, `SERVICE_ROLE` | required | Supabase keys |
+| `EMAIL_ADDRESS` | required | Your address; mail sent directly to it ranks higher |
+| `LLM_MODEL` / `EMBEDDING_MODEL` | `qwen3:8b` / `qwen3-embedding:0.6b` | Ollama models |
+| `GMAIL_CLIENT_SECRET` / `GMAIL_TOKEN` | `client_secret.json` / `gmail_token.json` | Gmail OAuth files |
+| `EMAIL_FETCH_DAYS` | `3` | How far back `/seed` looks |
+| `EMAIL_FETCH_LIMIT` | `50` | Most messages per seed |
+| `EMAIL_LINKS_PER_MAIL` | `10` | Links kept from each mail |
+| `PRIORITY_SENDERS` | `[]` | JSON list, e.g. `["vit.ac.in"]`; these senders rank higher |
+| `IMPORTANCE_KEYWORDS` | `["invoice","deadline","action required","urgent"]` | JSON list of words that raise importance |
 
-Gmail OAuth filenames are currently passed to `simplegmail` using its default root-level filenames; the similarly named settings fields are not yet wired into `GmailAPI.py`.
+Chunk ids are `email:<gmail id>_<n>`, so seeding the same mail again updates its rows instead of duplicating them.
+
+## Tests
+
+```bash
+uv run pytest            # offline: Ollama, Supabase and Gmail are faked
+uv run pytest -m live    # also checks the real Ollama and Supabase
+```
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `/seed` says `invalid_grant` or "Gmail sign-in has expired" | Delete `gmail_token.json` and run `/seed` again to sign in. Tokens from a consent screen in testing mode expire after 7 days. |
+| `/health`: "Supabase host ... not found" | The Supabase project is paused (free tier pauses when idle) or `PROJECT_URL` is wrong. Restore it in the Supabase dashboard. |
+| `/health`: "missing models" | `ollama pull` the model it names. |
+| `/health`: "Ollama not reachable" | Start Ollama. |
+| "index is empty" or answers find nothing | Run `/seed`. |
+| Banner shows `#` instead of blocks | Your console can't print the block characters; the ASCII banner is the fallback. |
 
 ## Project layout
 
 ```text
 app/
-  agents/tools/email_tool.py  Gmail-to-Supabase indexing pipeline
-  config/settings.py          Environment-based settings
+  cli.py                      Terminal chat (banner, commands)
+  agents/
+    agent.py                  Agent loop: LLM + tool calls, link check
+    registry.py               Tool registry and schemas
+    tools/mail_tools.py       search, triage, spam and deadline tools
+    tools/email_tool.py       /seed pipeline: Gmail -> Supabase
   services/
-    RAG.py                     Retrieval and answer orchestration
-    chat.py                    Ollama chat and response generation
-    chunking.py                Email text splitting
-    embeddings.py              Ollama embeddings
+    RAG.py                    Plain retrieval + answer
+    chat.py                   Ollama chat, email-assistant prompt
+    chunking.py               Text splitting, stable chunk ids
+    embeddings.py             Ollama embeddings
+  config/settings.py          Settings from .env
+  health.py                   /health checks
+  main.py                     FastAPI app
 sql/
-  database.py                  Supabase client, upsert, and vector search
-  init_supabase.sql            pgvector table, RPC, and index
-GmailAPI.py                    Gmail OAuth and message cleanup
-run.py                         Uvicorn entry point
+  database.py                 Supabase upsert and vector search
+  init_supabase.sql           Table, search function, index
+GmailAPI.py                   Gmail OAuth, mail cleanup, link extraction
+run.py                        Entry point: chat, or --server
 ```
+
+## Limitations
+
+- Triage and spam scores are simple rules, not a trained classifier.
+- The HTTP API uses plain RAG, not the agent.
+- Gmail fetch is read-only; the agent can't reply, label or delete.
