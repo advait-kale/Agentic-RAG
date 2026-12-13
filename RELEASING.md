@@ -27,9 +27,10 @@ uv run python -m PyInstaller --noconfirm run.spec
 
 This writes `dist\run.exe`. (Calling `uv run pyinstaller` directly can fail with "uv trampoline failed to canonicalize script path"; `python -m PyInstaller` avoids it.)
 
-Smoke test it from the repo root, where `.env` and `client_secret.json` live:
+Smoke test it. The exe reads `.env`, `client_secret.json` and `gmail_token.json` from its own folder, so copy them next to it first (`dist\` is gitignored):
 
 ```powershell
+Copy-Item .env, client_secret.json dist\
 .\dist\run.exe
 ```
 
